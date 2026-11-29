@@ -1,10 +1,10 @@
 from fastapi import FastAPI, HTTPException,status
 from pydantic import BaseModel
+from datetime import datetime, timezone
 import sqlite3
-import json
-import os
 
 # Database
+now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
 
 def create_task_table():
      conn =sqlite3.connect("tasks.db")
@@ -19,36 +19,43 @@ def seed_tasks_if_empty():
      cur.execute("SELECT COUNT(*) FROM tasks")
      count = cur.fetchone()[0]
      if count == 0:
-          sql ="INSERT INTO tasks (id, title, done) VALUES (:id, :title, :done)"
+          sql ="INSERT INTO tasks (id, title, done, created_at, updated_at) VALUES (:id, :title, :done,:created_at, :updated_at)"
           cur.executemany(sql,SEED_TASKS)
+     
      conn.commit()
      conn.close()
 
+def clear_task():
+    conn = sqlite3.connect("tasks.db")
+    cur = conn.cursor()
+    cur.execute("DELETE FROM tasks")
+    conn.commit()
+    conn.close()
 
 def get_all_tasks():
     conn = sqlite3.connect("tasks.db")
     cur = conn.cursor()
-    cur.execute("SELECT id, title, done FROM tasks")
+    cur.execute("SELECT id, title, done, created_at, updated_at FROM tasks ORDER BY title COLLATE NOCASE")
     columns = cur.fetchall()
     conn.close()
 
     tasks =[]
 
     for column in columns:
-         tasks.append({"id":column[0], "title":column[1], "done":bool(column[2])})
+         tasks.append({"id":column[0], "title":column[1], "done":bool(column[2]), "created_at":column[3], "updated_at":column[4]})
     return tasks
 
 
 def get_one_task(id:int):
      conn = sqlite3.connect("tasks.db")
      cur = conn.cursor()
-     cur.execute("SELECT id, title,done FROM tasks WHERE id=?",(id,))
+     cur.execute("SELECT id, title,done, created_at, updated_at FROM tasks WHERE id=?",(id,))
      column = cur.fetchone()
      conn.close()
 
      if column is None:
           return None         
-     return {"id":column[0], "title":column[1],"done":bool(column[2])}
+     return {"id":column[0], "title":column[1],"done":bool(column[2]), "created_at": column[3], "updated_at": column[4] }
 
 
 def add_task(title:str):
@@ -58,13 +65,14 @@ def add_task(title:str):
      lastId=cur.lastrowid
      conn.commit()
      conn.close()
+     return get_one_task(lastId)
 
-     return {"id":lastId,"title":title, "done":False}
+    #  return {"id":lastId,"title":title, "done":False, "created_at":now, "updated_at":now }
 
 def update_task(id:int,title:str, done:bool):
      conn=sqlite3.connect("tasks.db")
      cur =conn.cursor()
-     cur.execute("UPDATE tasks SET title = ?, done = ? WHERE id = ?", (title,done, id))
+     cur.execute("UPDATE tasks SET title = ?, done = ?, updated_at=CURRENT_TIMESTAMP WHERE id = ? ", (title,done, id))
      conn.commit()
      conn.close()
 
@@ -76,12 +84,75 @@ def delete_task(id:int):
      conn.close()
 
 
+
+def search_task(search=None, done=None):
+    conn = sqlite3.connect("tasks.db")
+    cur = conn.cursor()
+    conditions = []
+    values = []
+
+    if done is not None:
+        conditions.append("done = ?")
+        values.append(done) 
+
+    if search is not None:
+        conditions.append("title LIKE ?")
+        values.append(f"%{search}%")
+
+    sql = "SELECT id, title,done, created_at, updated_at FROM tasks"
+    if conditions:    
+        sql += " WHERE " + " AND ".join(conditions)
+    sql+=" ORDER BY title COLLATE NOCASE"
+
+    cur.execute(sql, values)
+    res = cur.fetchall()
+    conn.close()
+
+    tasks =[]
+
+    for r in res:
+        tasks.append({"id":r[0],"title":r[1], "done":bool(r[2]), "created_at": r[3], "updated_at": r[4]})
+    return tasks
+
+def search_done(done:bool):
+    dn = int(done)
+    conn = sqlite3.connect("tasks.db")
+    cur = conn.cursor()
+    cur.execute("SELECT id,title,done, created_at, updated_at  FROM tasks WHERE done = ?",(dn,))
+    res = cur.fetchall()
+    conn.close()
+
+    tasks =[]
+
+    for r in res:
+        tasks.append({"id":r[0],"title":r[1], "done":bool(r[2]), "created_at": r[3], "updated_at": r[4]})
+    return tasks
+
+def count_total():
+    conn = sqlite3.connect("tasks.db")
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM tasks")
+    count = cur.fetchone()[0]
+    conn.close()
+    return count
+
+
+def count_done():
+    conn = sqlite3.connect("tasks.db")
+    cur = conn.cursor()
+    cur.execute("SELECT COUNT(*) FROM tasks WHERE done = 1")
+    count = cur.fetchone()[0]
+    conn.close()
+    return count
+
 # create table
 create_table_query ="""
 CREATE TABLE IF NOT EXISTS tasks(
     id INTEGER PRIMARY KEY,
     title TEXT NOT NULL,
-    done BOOLEAN)"""
+    done BOOLEAN,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP) """
 
 app = FastAPI(
     version="1.0.0",
@@ -93,18 +164,24 @@ SEED_TASKS = [
      {
         "id": 1,
         "title": "Exercise",
-        "done": True
+        "done": True,
+        "created_at":now,
+        "updated_at":now
     },
     {
         "id": 2,
         "title": "Build a CRUD API",
-        "done": True
+        "done": True,
+        "created_at":now,
+        "updated_at":now
     },
     
     {
         "id": 3,
         "title": "Read 'Let's go' by Alex Edward",
-        "done": False
+        "done": False,
+        "created_at":now,
+        "updated_at":now
     }
 ]
 
@@ -122,23 +199,17 @@ create_task_table()
 seed_tasks_if_empty()
 
 @app.get("/", summary="Describes my API.")
-async def root():
+def root():
     return {"name": "Task API", "version":"1.0", "endpoints":["/tasks"]}
 
 @app.get("/health", summary="Checks that server.")
-async def health():
+def health():
     return {"status":"ok"}
 
 @app.get("/tasks",summary="Displays all recorded tasks.")
 def task(done: bool | None = None, search: str | None = None):
-    tasks=get_all_tasks()
-    result =tasks
-
-    if done is not None:
-        result =[t for t in result if t["done"] == done]
-    if search is not None:
-        result = [t for t in result if search.lower() in t["title"].lower() ]
-    return result
+    
+    return search_task(search, done)
 
     
 
@@ -200,11 +271,11 @@ def updateTask(id:int, body:TaskUpdate):
          
     # save_tasks(tasks)
     update_task(id,task["title"], task["done"])
-    return task
+    return get_one_task(id)
 
 @app.delete("/tasks/{id}", status_code=status.HTTP_204_NO_CONTENT, summary="Deletes a task.")
 def deleteTask(id:int):
-  
+    task = get_one_task(id)
     if task is None:
                raise HTTPException(
                    status_code=status.HTTP_404_NOT_FOUND,
@@ -216,17 +287,15 @@ def deleteTask(id:int):
 
 @app.get("/stats", summary="Gives a stat of the total number of tasks, pending one and completed ones.")
 def stat():
-     tasks=get_all_tasks()
-     total=len(tasks)
-     done =[t for t in tasks if t["done"]==True]
-     donee = len(done)
-     pending = total-donee
-     print(tasks)
+     total=count_total()
+     done =count_done()
+     pending = total-done
      return {"total":total,
-             "done":donee,
+             "done":done,
              "open":pending}
 
 @app.post("/reset", summary="Restores the seed tasks.")
 def reset():
-     tasks = seed_tasks_if_empty()
-     return tasks
+    clear_task()
+    seed_tasks_if_empty()
+    return get_all_tasks()
