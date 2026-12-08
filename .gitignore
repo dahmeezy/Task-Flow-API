@@ -1,1 +1,9 @@
-tasks.json
+# Local database
+tasks.db
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/

@@ -1,137 +1,125 @@
 # Task Flow API
 
-A small to-do list API built with FastAPI for FlyRank assignments BE-01 and BE-02. You can create, read, update and delete tasks (full CRUD), and try everything out in Swagger UI.
+A task management REST API built with Python and FastAPI. It supports creating, viewing, updating, deleting and filtering tasks, with SQLite for persistent storage.
 
-Tasks are stored in a SQLite database file, `tasks.db`, in the project folder. I used `task.json` to store tasks in BE-01 and since BE-02 is mainly for connecting the CRUD-API to a real database, I migrated.
+This project started with JSON-file storage and was later extended to use SQLite as part of my backend development assignments with FlyRank.
 
-## Install & run
+## Tech Stack
 
-You need Python 3.10+ and [uv](https://docs.astral.sh/uv/).
+- **Language:** Python 3.12+
+- **Framework:** FastAPI
+- **Database:** SQLite
+- **Validation:** Pydantic
+- **API Documentation:** Swagger UI
+- **Package Management:** uv
+
+## Getting Started
+
+### Prerequisites
+
+- Python 3.12 or later
+- [uv](https://docs.astral.sh/uv/)
+
+### Installation
+
+Clone the repository:
 
 ```bash
-git clone https://github.com/dahmeezy/flyrank-ai
-cd flyrank-ai/CRUD_API/my_crudAPI
+git clone https://github.com/dahmeezy/Task-Flow-API.git
+cd Task-Flow-API
+```
+
+Install the project dependencies:
+
+```bash
 uv sync
+```
+
+Start the development server:
+
+```bash
 uv run fastapi dev main.py
 ```
 
-The API runs at http://127.0.0.1:8000 and the Swagger docs are at http://127.0.0.1:8000/docs.
+The API will be available at:
 
-## Why SQLite
+- API: http://127.0.0.1:8000
+- Interactive API documentation: http://127.0.0.1:8000/docs
 
-- The assignment asked for it, and it's a good first database to learn on.
-- It comes built into Python (the `sqlite3` module), so there's nothing extra to install or run.
-- The whole database is one file, so there's no database server to set up.
-- I can open the file and see exactly what my code did to it.
+## API Endpoints
 
-The tradeoff: it's not built for lots of people writing at once, so a bigger app would move to something like PostgreSQL. For a to-do API on one machine, SQLite is plenty.
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | Returns API information |
+| GET | `/health` | Checks server status |
+| GET | `/tasks` | Retrieves all tasks |
+| GET | `/tasks/{id}` | Retrieves a specific task |
+| POST | `/tasks` | Creates a task |
+| PUT | `/tasks/{id}` | Updates a task |
+| DELETE | `/tasks/{id}` | Deletes a task |
+| GET | `/stats` | Returns task statistics |
+| POST | `/reset` | Restores the sample tasks |
 
-## Where the database file lives
+### Filtering Tasks
 
-The database is a file called `tasks.db` in the project folder, next to `main.py`. It's created automatically the first time the app starts. On startup the app:
+The GET `/tasks` endpoint supports filtering by completion status and title.
 
-1. creates the `tasks` table if it doesn't exist (`id`, `title`, `done`)
-2. inserts three example tasks, only if the table is empty
+Examples:
 
-So restarting the server never duplicates the examples. To start fresh, stop the server and delete `tasks.db`. `tasks.db` is local data, so it's listed in `.gitignore` and not committed.
+```http
+GET /tasks?done=true
+GET /tasks?search=exercise
+GET /tasks?done=false&search=read
+```
 
-## Endpoints
+### Example Request
 
-| Method | Path | What it does | Success | Errors |
-|--------|------|--------------|---------|--------|
-| GET | `/` | API name, version and endpoints | 200 | |
-| GET | `/health` | Check the server is alive | 200 | |
-| GET | `/tasks` | List all tasks. Optional filters: `?done=true`, `?search=milk` (they can be combined) | 200 | |
-| GET | `/tasks/{id}` | Get one task | 200 | 404 unknown id |
-| GET | `/stats` | Gives a stat of recorded tasks | 200 | |
-| POST | `/tasks` | Create a task (`{"title": "Buy milk"}`) | 201 | 400 missing or empty title |
-| POST | `/reset` | Restores the seed tasks | 200 | |
-| PUT | `/tasks/{id}` | Update a task's `title` and/or `done` | 200 | 400 empty body or blank title, 404 unknown id |
-| DELETE | `/tasks/{id}` | Delete a task | 204 (empty body) | 404 unknown id |
-
-A task looks like this:
+Create a task:
 
 ```json
-{ "id": 1, "title": "Buy milk", "done": false }
+{
+  "title": "Learn FastAPI"
+}
 ```
 
-## Example request
+Example task response:
 
-```bash
-curl -i http://127.0.0.1:8000/tasks/1
+```json
+{
+  "id": 4,
+  "title": "Learn FastAPI",
+  "done": false
+}
 ```
 
-```
-HTTP/1.1 200 OK
-date: Thu, 29 Oct 2026 14:31:05 GMT
-server: uvicorn
-content-length: 39
-content-type: application/json
+## Database
 
-{"id":1,"title":"Exercise","done":true}
-```
+Tasks are stored in a local SQLite database called `tasks.db`.
 
-## The database
+When the application starts, it:
 
-I checked the data straight from the database file, not through the API, with the `sqlite3` command-line tool:
+1. Creates the `tasks` table if it does not already exist.
+2. Inserts sample tasks if the table is empty.
 
-```bash
-sqlite3 tasks.db "SELECT * FROM tasks;"
-```
+The database stores each task's ID, title, completion status, creation timestamp and last updated timestamp.
 
-Output after the first startup (the three example tasks):
+SQLite was a practical choice for this project because it provides persistent storage without requiring a separate database server.
 
-```
-1|Exercise|1
-2|Build a CRUD API|1
-3|Read 'Let's go' by Alex Edward|0
-```
+## What I Learned
 
-SQLite has no true/false type, so `done` is stored as `1` (done) or `0` (not done). The API converts it back to `true`/`false` in its responses.
+- Building REST API endpoints with FastAPI.
+- Implementing CRUD operations.
+- Connecting a Python application to SQLite.
+- Using SQL queries to retrieve, insert, update and delete records.
+- Validating request data with Pydantic.
+- Handling errors and HTTP status codes.
+- Using Swagger UI to explore and test API endpoints.
+- Moving from JSON-file storage to a relational database.
 
-Screenshot of the `tasks` table in my database viewer:
+## Current Limitations
 
-![tasks table in the database viewer](docs/dbss.png)
+This is a learning project. It does not currently include authentication or role-based access control. The reset endpoint is intended for development and demonstration, not production use.
 
-## Swagger UI
+## Author
 
-All five task endpoints show up at `/docs`, and "Try it out" works for the full CRUD cycle.
-
-**Create**
-
-![Create a task](docs/swagger-create.png)
-
-**Read**
-
-![Read tasks](docs/swagger-read.png)
-
-**Update**
-
-![Update a task](docs/swagger-update.png)
-
-**Delete**
-
-![Delete a task](docs/swagger-delete.png)
-
----
-
-## BE-01 notes (the first version, with a JSON file instead of a database)
-
-#### Observation
-
-I got all the tasks from before after restarting the server. The server has a persistent storage. I used a JSON file as it database and it gets loaded before any of the handlers handles any route.
-
-
-### AI vs me
-
-#### my prompt
-
-I need you to build a CRUD API for recording tasks in python using fastapi,  with endpoints :get /, post /tasks, post /tasks/:id f no task has that id, return status 404 with a JSON error: `{ "error": "Task 99 not found" } `, put /tasks/:id Returns the updated task. Unknown id → `404` . Empty/invalid body → `400`, delete /tasks/:id Return status 204 ("No Content" — success, nothing to say) with an empty body. Unknown id → `404` . make it so that the swagger UI clearly describes the endpoints that were built.
-
-
-
-- Claude's description of the endpoints on swagger UI is cleaner. It handled errors and status code different than I thought. It does not persist and i idont understand its version.
-
-- It silently ignores the json error that i specified for it to output when a task that someone is trying to retrieve does not exist.
-
-- I forgot to specify that it should do it in the simplest/basic way. I think it assumed I'm already good at this and did it the standard way.
+[Zainab Yusuf](https://github.com/dahmeezy)
